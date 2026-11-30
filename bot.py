@@ -4,6 +4,7 @@ import discord
 from discord import app_commands
 from dotenv import load_dotenv
 from hypixel import get_profiles, get_uuid
+from hunts import calculate_hunt_profits
 
 load_dotenv()
 
@@ -17,7 +18,10 @@ class SkyblockBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
 
     async def setup_hook(self):
-        await self.tree.sync()
+        synced = await self.tree.sync()
+        print(f"Successfully synced {len(synced)} commands:")
+        for command in synced:
+            print(f"- /{command.name}")
 
 
 bot = SkyblockBot()
@@ -72,6 +76,60 @@ async def profiles(interaction: discord.Interaction, username: str):
         )
 
     await interaction.followup.send(embed=embed)
+
+# Command to calculate and display the most profitable Astral Huntrap locations
+@bot.tree.command(
+    name="hunts",
+    description="Find the most profitable Astral Huntrap locations"
+)
+async def hunts(interaction: discord.Interaction):
+    await interaction.response.defer()
+
+    try:
+        results = await calculate_hunt_profits()
+
+        if not results:
+            await interaction.followup.send(
+                "No hunting locations could be calculated."
+            )
+            return
+
+        embed = discord.Embed(
+            title="Astral Huntrap Profit Rankings",
+            description="Ranked by expected Bazaar sell value per hour, per trap.",
+            color=discord.Color.gold()
+        )
+
+        for index, result in enumerate(results, start=1):
+            value = (
+                f"**Expected coins per catch:** "
+                f"{result['coins_per_trap']:,.0f}\n"
+                f"**Average catch time:** "
+                f"{result['hours_per_catch']:.2f} hours\n"
+                f"**Expected coins/hour:** "
+                f"{result['coins_per_hour']:,.0f}"
+            )
+
+            if result["missing"]:
+                value += (
+                    f"\nMissing prices/data: "
+                    f"{len(result['missing'])} shards"
+                )
+
+            embed.add_field(
+                name=f"#{index} - {result['location']}",
+                value=value,
+                inline=False
+            )
+
+        await interaction.followup.send(embed=embed)
+
+    except Exception as error:
+        print("Hunt calculation error:", error)
+        await interaction.followup.send(
+            "Couldn't calculate hunt profits. Try again later."
+        )
+
 
 
 bot.run(TOKEN)
