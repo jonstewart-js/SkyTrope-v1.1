@@ -1,14 +1,15 @@
-
+# Nessesary imports
 import os
 import discord
 from discord import app_commands
 from dotenv import load_dotenv
-from hypixel import get_profiles
+from hypixel import get_profiles, get_uuid
 
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 
+# Initializes the bot with the necessary intents and command tree
 class SkyblockBot(discord.Client):
     def __init__(self):
         intents = discord.Intents.default()
@@ -21,26 +22,42 @@ class SkyblockBot(discord.Client):
 
 bot = SkyblockBot()
 
-
+# Command to look up a player's SkyBlock profiles based on user-provided username
 @bot.tree.command(
     name="profiles",
     description="Look up a player's SkyBlock profiles"
 )
-@app_commands.describe(uuid="Minecraft player UUID")
-async def profiles(interaction: discord.Interaction, uuid: str):
-
+@app_commands.describe(username="Minecraft username")
+async def profiles(interaction: discord.Interaction, username: str):
     await interaction.response.defer()
 
+    # Convert username to UUID
+    uuid = await get_uuid(username)
+
+    if uuid is None:
+        await interaction.followup.send(
+            f"Could not find Minecraft player: {username}"
+        )
+        return
+
+    # Retrieve Hypixel profiles
     data = await get_profiles(uuid)
+
+    if data is None:
+        await interaction.followup.send(
+            "Unable to retrieve profiles. Check the Hypixel API."
+        )
+        return
 
     if not data:
         await interaction.followup.send(
-            "Unable to retrieve player profiles."
+            f"{username} doesn't have any SkyBlock profiles."
         )
         return
 
     embed = discord.Embed(
-        title="SkyBlock Profiles",
+        title=f"{username}'s SkyBlock Profiles",
+        description=f"Profiles found: {len(data)}",
         color=discord.Color.blue()
     )
 
